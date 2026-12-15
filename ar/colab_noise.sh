@@ -36,8 +36,13 @@ git config user.email "ar@localhost"; git config user.name "ar"
 uv sync -q
 uv run prepare.py --num-shards 10
 
-# Fit the default model in the card: 128 sequences per device needs ~45 GB.
-if [ "$MEM" -lt 70000 ]; then
+# Fit the default model in the card: 128 sequences per device needs ~45 GB;
+# an RTX 3090 (24 GB) ran 32 sequences and 2**17 tokens per step in March; L4 untested.
+if [ "$MEM" -lt 30000 ]; then
+  sed -i 's/^DEVICE_BATCH_SIZE = 128 .*/DEVICE_BATCH_SIZE = 32  # fits a 24 GB card/' train.py
+  sed -i 's/^TOTAL_BATCH_SIZE = 2\*\*19 .*/TOTAL_BATCH_SIZE = 2**17 # fits a 24 GB card/' train.py
+  git commit -q -am "24 GB settings for $AR_PLATFORM"
+elif [ "$MEM" -lt 70000 ]; then
   sed -i 's/^DEVICE_BATCH_SIZE = 128 .*/DEVICE_BATCH_SIZE = 64  # fits a 40 GB card/' train.py
   git commit -q -am "DEVICE_BATCH_SIZE 64 for $AR_PLATFORM"
 fi
