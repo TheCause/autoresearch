@@ -6,6 +6,26 @@
 
 The idea: give an AI agent a small but real LLM training setup and let it experiment autonomously overnight. It modifies the code, trains for 5 minutes, checks if the result improved, keeps or discards, and repeats. You wake up in the morning to a log of experiments and (hopefully) a better model. The training code here is a simplified single-GPU implementation of [nanochat](https://github.com/karpathy/nanochat). The core idea is that you're not touching any of the Python files like you normally would as a researcher. Instead, you are programming the `program.md` Markdown files that provide context to the AI agents and set up your autonomous research org. The default `program.md` in this repo is intentionally kept as a bare bones baseline, though it's obvious how one would iterate on it over time to find the "research org code" that achieves the fastest research progress, how you'd add more agents to the mix, etc. A bit more context on this project is here in this [tweet](https://x.com/karpathy/status/2029701092347630069) and [this tweet](https://x.com/karpathy/status/2031135152349524125).
 
+## This fork: keep only what beats the noise
+
+The upstream loop keeps a change when **one** run beats the previous best. But `val_bpb` moves between runs of the same code: the init seed matters, and the 5-minute budget is wall-clock, so the number of steps varies. Measured on a Colab L4 (24 GB settings), the same code gave:
+
+| runs | val_bpb |
+|---|---|
+| 5 different seeds | 1.2508 to 1.2720 (range 0.021) |
+| seed 42, three times | 1.2508 to 1.2548 (range 0.004) |
+
+Pooled run-to-run sigma: **0.0078** (6 degrees of freedom), so a gain below **~0.013** (3 runs vs 3, two sigma) cannot be told apart from noise. Many single-run "improvements" are smaller than that.
+
+What this fork adds (stdlib Python, no new dependency):
+
+- `ar/run.py` runs the training script on given seeds (`AR_SEED`), on a local GPU or over ssh, and appends one row per run to `results.tsv` with its `platform` and `agent`. A run is marked `invalid` if its log does not report the seed it was given, `shared` if another process was on the GPU (fewer steps). An exclusive lock lets several agents (several models) share one GPU.
+- `ar/decide.py` pools the noise and decides: one run not better than the reference: discard; better: confirm on 2 more seeds; keep only if the mean gain exceeds `2 * sigma * sqrt(1/n_cand + 1/n_ref)`. It reads one platform at a time: runs on different hardware are not comparable.
+- `program.md` drives the agent through that loop; any agent can run it.
+- `train_tpu_jax.py`: the JAX/Flax TPU port by [Dimitre Oliveira](https://github.com/dimitreOliveira/autoresearch), with the seed wired in. `ar/colab_noise.sh` and `ar/colab_noise_tpu.sh` measure the noise floor on a fresh Colab GPU or TPU.
+
+Tests: `python -m unittest discover -s tests`.
+
 ## How it works
 
 The repo is deliberately kept small and only really has three files that matter:
