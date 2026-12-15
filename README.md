@@ -24,6 +24,8 @@ What this fork adds (stdlib Python, no new dependency):
 - `program.md` drives the agent through that loop; any agent can run it.
 - `train_tpu_jax.py`: the JAX/Flax TPU port by [Dimitre Oliveira](https://github.com/dimitreOliveira/autoresearch), with the seed wired in. `ar/colab_noise.sh` and `ar/colab_noise_tpu.sh` measure the noise floor on a fresh Colab GPU or TPU.
 
+- `ar/agent.py` + `autoresearch_colab.ipynb`: the whole loop in one Colab notebook ([open it](https://colab.research.google.com/github/TheCause/autoresearch/blob/noise-aware/autoresearch_colab.ipynb)): a language model (Colab's built-in Gemini by default, no API key; or Gemini/OpenAI API keys) proposes one change at a time as search/replace edits, and the rule above keeps or discards it.
+
 Tests: `python -m unittest discover -s tests`.
 
 ## How it works
