@@ -65,18 +65,34 @@ class Verdict(unittest.TestCase):
 class ReadResults(unittest.TestCase):
     def test_groups_by_commit_and_skips_crashes(self):
         rows = (
-            "commit\tseed\tval_bpb\tmemory_gb\tnum_steps\tstatus\tagent\tdescription\n"
-            "aaaaaaa\t42\t1.180000\t11.4\t900\tok\tclaude\tbaseline\n"
-            "aaaaaaa\t43\t1.182000\t11.4\t901\tok\tclaude\tbaseline\n"
-            "bbbbbbb\t42\t0.000000\t0.0\t0\tcrash\tcodex\toom\n"
+            "commit\tseed\tval_bpb\tmemory_gb\tnum_steps\tstatus\tplatform\tagent\tdescription\n"
+            "aaaaaaa\t42\t1.180000\t11.4\t900\tok\trtx3090\tclaude\tbaseline\n"
+            "aaaaaaa\t43\t1.182000\t11.4\t901\tok\trtx3090\tclaude\tbaseline\n"
+            "bbbbbbb\t42\t0.000000\t0.0\t0\tcrash\trtx3090\tcodex\toom\n"
         )
+        self.assertEqual(self._read(rows), {"aaaaaaa": [1.18, 1.182]})
+
+    MIXED = (
+        "commit\tseed\tval_bpb\tmemory_gb\tnum_steps\tstatus\tplatform\tagent\tdescription\n"
+        "aaaaaaa\t42\t1.180000\t11.4\t900\tok\trtx3090\tclaude\tbaseline\n"
+        "aaaaaaa\t42\t0.990000\t44.0\t950\tok\th100\tcodex\tbaseline\n"
+    )
+
+    def test_filters_one_platform(self):
+        self.assertEqual(self._read(self.MIXED, "h100"), {"aaaaaaa": [0.99]})
+
+    def test_refuses_mixed_platforms_without_choice(self):
+        with self.assertRaises(ValueError):
+            self._read(self.MIXED)
+
+    @staticmethod
+    def _read(rows, platform=None):
         with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False) as f:
             f.write(rows)
         try:
-            groups = decide.read_groups(f.name)
+            return decide.read_groups(f.name, platform)
         finally:
             os.unlink(f.name)
-        self.assertEqual(groups, {"aaaaaaa": [1.18, 1.182]})
 
 
 if __name__ == "__main__":

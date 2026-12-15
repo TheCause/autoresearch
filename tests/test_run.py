@@ -39,6 +39,18 @@ class ParseSummary(unittest.TestCase):
     def test_nan_is_a_crash(self):
         self.assertEqual(run.parse_summary(LOG.replace("1.184330", "nan"), 43)[0], "crash")
 
+    def test_shared_when_gpu_had_other_process_before(self):
+        log = "gpu_other_procs_before: 1\n" + LOG + "gpu_other_procs_after: 0\n"
+        self.assertEqual(run.parse_summary(log, 43)[0], "shared")
+
+    def test_shared_when_gpu_had_other_process_after(self):
+        log = "gpu_other_procs_before: 0\n" + LOG + "gpu_other_procs_after: 2\n"
+        self.assertEqual(run.parse_summary(log, 43)[0], "shared")
+
+    def test_ok_when_gpu_was_exclusive(self):
+        log = "gpu_other_procs_before: 0\n" + LOG + "gpu_other_procs_after: 0\n"
+        self.assertEqual(run.parse_summary(log, 43)[0], "ok")
+
 
 if __name__ == "__main__":
     unittest.main()

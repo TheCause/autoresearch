@@ -35,9 +35,13 @@ MIN_REF_RUNS = 3
 CONFIRM_SEEDS = 2
 
 
-def read_groups(path):
-    """Return {commit: [val_bpb, ...]} for successful runs in results.tsv."""
-    groups = {}
+def read_groups(path, platform=None):
+    """Return {commit: [val_bpb, ...]} for successful runs in results.tsv.
+
+    With a wall-clock budget, runs only compare on one platform: rows are filtered
+    on `platform`; if the file mixes platforms and none is given, refuse.
+    """
+    groups, seen = {}, set()
     with open(path) as f:
         header = f.readline().rstrip("\n").split("\t")
         col = {name: i for i, name in enumerate(header)}
@@ -45,9 +49,15 @@ def read_groups(path):
             parts = line.rstrip("\n").split("\t")
             if len(parts) < len(header):
                 continue
+            if "platform" in col:
+                seen.add(parts[col["platform"]])
+                if platform and parts[col["platform"]] != platform:
+                    continue
             if parts[col["status"]] != "ok":
                 continue
             groups.setdefault(parts[col["commit"]], []).append(float(parts[col["val_bpb"]]))
+    if not platform and len(seen) > 1:
+        raise ValueError(f"results mix platforms {sorted(seen)}: pass --platform or set AR_PLATFORM")
     return groups
 
 
@@ -109,11 +119,12 @@ def main(argv=None):
     p.add_argument("cand", nargs="?", help="candidate commit (default: HEAD)")
     p.add_argument("ref", nargs="?", help="reference commit (default: HEAD~1)")
     p.add_argument("--results", default=DEFAULT_RESULTS)
+    p.add_argument("--platform", default=os.environ.get("AR_PLATFORM"))
     p.add_argument("--z", type=float, default=2.0)
     p.add_argument("--noise", action="store_true", help="only report the noise floor")
     a = p.parse_args(argv)
 
-    groups = read_groups(a.results)
+    groups = read_groups(a.results, a.platform)
     sigma = pooled_sigma(groups)
     if a.noise:
         df = sum(len(v) - 1 for v in groups.values() if len(v) >= 2)

@@ -69,7 +69,7 @@ Do not write `results.tsv` by hand: `ar/run.py` appends one row per run (leave t
 commit	seed	val_bpb	memory_gb	num_steps	status	agent	description
 ```
 
-`status` is `ok`, `crash` (no val_bpb, or NaN) or `invalid` (the log did not report the seed the run was given: never remove the `SEED` lines of `train.py` nor its `seed:` print, or your runs cannot be compared). Logs are kept in `results/logs/`.
+`status` is `ok`, `crash` (no val_bpb, or NaN), `shared` (another process was on the GPU: fewer steps, not comparable) or `invalid` (the log did not report the seed the run was given: never remove the `SEED` lines of `train.py` nor its `seed:` print, or your runs cannot be compared). Logs are kept in `results/logs/`.
 
 ## Why one run is not enough
 
