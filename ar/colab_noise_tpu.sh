@@ -25,7 +25,10 @@ export AR_RUN_CMD=python3
 HEARTBEAT=$!
 trap 'kill $HEARTBEAT 2>/dev/null || true' EXIT
 
-python3 -m pip install -q rustbpe tiktoken pyarrow requests
+# The Colab TPU image of 2026-12-15 ships flax 0.11.2 with jax 0.11.2, which fails at
+# model.init (flax calls jax.core.get_opaque_trace_state, removed in jax 0.11.0).
+# flax 0.12.12 works with that jax.
+python3 -m pip install -q rustbpe tiktoken pyarrow requests "flax>=0.12"
 python3 -c "import torch, flax; print('torch', torch.__version__, 'flax', flax.__version__)"
 python3 prepare.py --num-shards 10
 
