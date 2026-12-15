@@ -52,5 +52,16 @@ class ParseSummary(unittest.TestCase):
         self.assertEqual(run.parse_summary(log, 43)[0], "ok")
 
 
+class Commands(unittest.TestCase):
+    def test_defaults_are_upstream(self):
+        self.assertEqual(run.local_command({}), ["uv", "run", "train.py"])
+        self.assertEqual(run.code_files({}), ["train.py", "prepare.py"])
+
+    def test_tpu_file_and_launcher(self):
+        env = {"AR_TRAIN_FILE": "train_tpu_jax.py", "AR_RUN_CMD": "python3"}
+        self.assertEqual(run.local_command(env), ["python3", "train_tpu_jax.py"])
+        self.assertEqual(run.code_files(env), ["train_tpu_jax.py", "prepare.py"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -17,6 +17,9 @@ Environment:
               Required: with a wall-clock budget, runs only compare on the same platform.
   AR_AGENT    name written in the 'agent' column (e.g. claude, codex, grok, local-qwen)
   AR_RESULTS  results file (default results.tsv)
+  AR_TRAIN_FILE  training script (default train.py; e.g. train_tpu_jax.py on a TPU)
+  AR_RUN_CMD     local launcher (default "uv run"; e.g. "python3" on a Colab TPU,
+                 whose preinstalled jax a fresh uv environment would not have)
 
 Exit code 0 when every run produced a val_bpb, 1 otherwise.
 """
@@ -34,7 +37,16 @@ HEADER = "commit\tseed\tval_bpb\tmemory_gb\tnum_steps\tstatus\tplatform\tagent\t
 SUMMARY = re.compile(r"^(val_bpb|peak_vram_mb|num_steps|seed|gpu_other_procs_before|gpu_other_procs_after):\s+(\S+)", re.M)
 # Other compute processes on the GPU, counted right before and after training.
 GPU_PROBE = "nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | wc -l"
-CODE_FILES = ["train.py", "prepare.py"]
+def train_file(env=os.environ):
+    return env.get("AR_TRAIN_FILE", "train.py")
+
+
+def code_files(env=os.environ):
+    return [train_file(env), "prepare.py"]
+
+
+def local_command(env=os.environ):
+    return shlex.split(env.get("AR_RUN_CMD", "uv run")) + [train_file(env)]
 
 
 def git(*args):
@@ -78,7 +90,7 @@ def run_local(seed, timeout, log_path):
         probe("gpu_other_procs_before")
         log.flush()
         try:
-            subprocess.run(["uv", "run", "train.py"], stdout=log, stderr=subprocess.STDOUT,
+            subprocess.run(local_command(), stdout=log, stderr=subprocess.STDOUT,
                            env=env, timeout=timeout)
         except subprocess.TimeoutExpired:
             log.write("\nAR: run killed after timeout\n")
@@ -89,9 +101,10 @@ def run_local(seed, timeout, log_path):
 def run_remote(host, gpu_dir, commit, seed, timeout, log_path):
     job = f"{gpu_dir}/jobs/{commit}-s{seed}-{int(time.time())}"
     subprocess.run(["ssh", host, f"mkdir -p {shlex.quote(job)}"], check=True)
-    subprocess.run(["scp", "-q", *CODE_FILES, f"{host}:{job}/"], check=True)
+    subprocess.run(["scp", "-q", *code_files(), f"{host}:{job}/"], check=True)
     inner = (f'echo "gpu_other_procs_before: $({GPU_PROBE})"; '
-             f"AR_SEED={seed} timeout {timeout} {shlex.quote(gpu_dir)}/.venv/bin/python train.py; "
+             f"AR_SEED={seed} timeout {timeout} {shlex.quote(gpu_dir)}/.venv/bin/python "
+             f"{shlex.quote(train_file())}; "
              f'echo "gpu_other_procs_after: $({GPU_PROBE})"')
     cmd = (f"cd {shlex.quote(job)} && flock {shlex.quote(gpu_dir)}/gpu.lock "
            f"sh -c {shlex.quote(inner)} > run.log 2>&1; cat run.log")
@@ -109,8 +122,8 @@ def main(argv=None):
     p.add_argument("--timeout", type=int, default=900, help="seconds per run, lock wait excluded")
     a = p.parse_args(argv)
 
-    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", *CODE_FILES]).returncode != 0:
-        sys.exit("AR: train.py/prepare.py have uncommitted changes; commit first so the hash names the code")
+    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", *code_files()]).returncode != 0:
+        sys.exit(f"AR: {train_file()}/prepare.py have uncommitted changes; commit first so the hash names the code")
     if not a.platform:
         sys.exit("AR: set AR_PLATFORM (or --platform), e.g. rtx3090: results only compare on one platform")
     commit = git("rev-parse", "--short=7", "HEAD")
